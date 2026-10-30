@@ -1,0 +1,90 @@
+# ==============================
+# Python
+# ==============================
+
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# ==============================
+# Virtual environments
+# ==============================
+
+.venv/
+venv/
+ENV/
+env/
+
+# ==============================
+# Python packaging
+# ==============================
+
+build/
+dist/
+.eggs/
+*.egg-info/
+wheels/
+pip-wheel-metadata/
+
+# ==============================
+# Testing and coverage
+# ==============================
+
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.hypothesis/
+
+# ==============================
+# Type checking and linting
+# ==============================
+
+.mypy_cache/
+.dmypy.json
+.pyre/
+.ruff_cache/
+
+# ==============================
+# Environment variables
+# ==============================
+
+.env
+.env.*
+!.env.example
+
+# ==============================
+# Secrets and private keys
+# ==============================
+
+.secrets/
+secrets/
+*.pem
+*.key
+
+# ==============================
+# Local databases and logs
+# ==============================
+
+*.sqlite3
+*.db
+*.log
+logs/
+
+# ==============================
+# IDE and editor
+# ==============================
+
+.idea/
+
+# ==============================
+# Operating system
+# ==============================
+
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db

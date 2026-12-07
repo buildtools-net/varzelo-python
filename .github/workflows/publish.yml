@@ -1,0 +1,240 @@
+name: Release Varzelo
+
+# One workflow, two Trusted Publishers (PyPI and TestPyPI both register
+# workflow publish.yml; environments testpypi and pypi). A signed v*.*.* tag
+# on main runs: test -> build once -> TestPyPI -> install from TestPyPI ->
+# PyPI (environment "pypi": waits for the required reviewer).
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: varzelo-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # ------------------------------------------------
+  # 1. Test the tagged release
+  # ------------------------------------------------
+
+  test:
+    name: Test Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version:
+          - "3.12"
+          - "3.13"
+          - "3.14"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[django,dev]"
+
+      - name: Run tests, linting and coverage
+        run: make test
+
+  # ------------------------------------------------
+  # 2. Build distributions ONCE
+  # ------------------------------------------------
+
+  build:
+    name: Build Python distributions
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # A version uploaded to TestPyPI or PyPI can never be uploaded again, so
+      # a tag that disagrees with the package must stop here, before any
+      # upload, not after TestPyPI already holds the wrong version.
+      - name: Check tag matches every version declaration
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          import tomllib
+          from pathlib import Path
+
+          tag = os.environ["RELEASE_TAG"]
+          config = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          match = re.search(
+              r'(?m)^__version__\s*=\s*["\']([^"\']+)["\']',
+              Path("varzelo/_version.py").read_text(encoding="utf-8"),
+          )
+          found = {
+              "pyproject.toml [project]": config["project"]["version"],
+              "pyproject.toml [tool.commitizen]": config["tool"]["commitizen"]["version"],
+              "varzelo/_version.py": match.group(1) if match else "<missing>",
+          }
+          expected = tag.removeprefix("v")
+          for where, version in found.items():
+              print(f"{where}: {version}")
+          bad = {w: v for w, v in found.items() if v != expected}
+          if bad:
+              raise SystemExit(f"::error::tag {tag} does not match {bad}")
+          print(f"Tag {tag} matches all version declarations.")
+          PY
+
+      - name: Install build tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install build twine
+
+      - name: Build distributions
+        run: python -m build
+
+      - name: Validate distributions
+        run: python -m twine check --strict dist/*
+
+      - name: Upload distributions
+        uses: actions/upload-artifact@v7
+        with:
+          name: varzelo-distributions
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  # ------------------------------------------------
+  # 3. Publish to TestPyPI
+  # ------------------------------------------------
+
+  publish-testpypi:
+    name: Publish to TestPyPI
+    needs: build
+    runs-on: ubuntu-latest
+
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/varzelo/
+
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: varzelo-distributions
+          path: dist/
+
+      - name: Publish to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          attestations: true
+
+  # ------------------------------------------------
+  # 4. Verify the actual TestPyPI installation
+  # ------------------------------------------------
+
+  verify-testpypi:
+    name: Verify TestPyPI installation
+    needs: publish-testpypi
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # The upload can succeed before the simple index serves the file, so
+      # this retries the real pip install for up to 10 minutes.
+      - name: Install published Varzelo package
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+
+          for attempt in $(seq 1 30); do
+            if python -m pip install \
+              --no-cache-dir \
+              --no-deps \
+              --index-url https://test.pypi.org/simple/ \
+              "varzelo==${VERSION}"; then
+              break
+            fi
+
+            if [ "$attempt" -eq 30 ]; then
+              echo "::error::varzelo==${VERSION} was still not installable from TestPyPI after 10 minutes"
+              exit 1
+            fi
+
+            echo "TestPyPI index not ready. Retry ${attempt}/30..."
+            sleep 20
+          done
+
+          EXPECTED_VERSION="$VERSION" python -c '
+          import os
+          import varzelo as vz
+
+          expected = os.environ["EXPECTED_VERSION"]
+
+          assert vz.__version__ == expected, (
+              f"Expected {expected}, got {vz.__version__}"
+          )
+
+          print("Installed version:", vz.__version__)
+          print("Package location:", vz.__file__)
+          '
+
+  # ------------------------------------------------
+  # 5. Promote the SAME distributions to official PyPI
+  # ------------------------------------------------
+
+  publish-pypi:
+    name: Publish to official PyPI
+    needs: verify-testpypi
+    runs-on: ubuntu-latest
+
+    environment:
+      name: pypi
+      url: https://pypi.org/project/varzelo/
+
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Download the original distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: varzelo-distributions
+          path: dist/
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          attestations: true
+
+      - name: Release completed
+        run: |
+          echo "Varzelo ${GITHUB_REF_NAME} published successfully."

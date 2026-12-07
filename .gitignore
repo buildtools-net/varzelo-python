@@ -88,3 +88,11 @@ logs/
 .AppleDouble
 .LSOverride
 Thumbs.db
+
+# ==============================
+# Project Specific
+# ==============================
+release.sh
+release-tag.sh
+gpg-check.sh
+notes/

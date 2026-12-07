@@ -1,0 +1,13 @@
+# Source distribution contents. setuptools adds tests/test_*.py on its own but
+# not their fixtures (conftest.py, fake_api.py, urls.py), so the whole suite is
+# listed here: an sdist's tests run as they do in the repository.
+include PYPI_README.md
+include README.md
+include LICENSE
+include CHANGELOG.md
+include SECURITY.md
+include CONTRIBUTING.md
+recursive-include tests *.py
+recursive-include examples *.py
+include varzelo/py.typed
+global-exclude *.py[cod] __pycache__ .DS_Store

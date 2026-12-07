@@ -1,0 +1,114 @@
+[build-system]
+requires = ["setuptools>=77.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "varzelo"
+version = "0.0.1"
+description = "Python SDK for Varzelo bot protection by BuildTools (plain Python and Django)."
+readme = "PYPI_README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "BuildTools" }
+]
+keywords = [
+    "bot protection",
+    "captcha alternative",
+    "django",
+    "security",
+    "anti-abuse"
+]
+
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: Django",
+    "Framework :: Django :: 5.2",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: Security",
+    "Typing :: Typed",
+]
+
+dependencies = []
+
+[project.optional-dependencies]
+django = [
+    "Django>=5.2",
+]
+
+dev = [
+    "pytest>=8.0,<9.0",
+    "mypy>=1.10,<3.0",
+    "django-stubs>=5.0",
+    "black>=24.0,<27.0",
+    "flake8>=7.0,<8.0",
+    "autopep8>=2.0,<3.0",
+    "coverage>=7.6,<8.0",
+    "isort>=5.12,<7.0",
+    "commitizen>=3.0,<5.0",
+    "build>=1.2",
+    "twine>=5.0",
+]
+
+[project.urls]
+Homepage = "https://buildtools.net/bot-protection/"
+Documentation = "https://github.com/buildtools-net/varzelo-python#readme"
+Source = "https://github.com/buildtools-net/varzelo-python"
+Issues = "https://github.com/buildtools-net/varzelo-python/issues"
+Changelog = "https://github.com/buildtools-net/varzelo-python/blob/main/CHANGELOG.md"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["varzelo*"]
+exclude = ["tests*"]
+
+[tool.setuptools.package-data]
+varzelo = ["py.typed"]
+
+# -------------------
+# Tool configurations
+# -------------------
+
+[tool.mypy]
+files = ["varzelo"]
+exclude = "tests/"
+python_version = "3.12"
+strict = true
+
+[tool.black]
+line-length = 88
+target-version = ["py312", "py313", "py314"]
+
+[tool.isort]
+profile = "black"
+line_length = 88
+multi_line_output = 3
+include_trailing_comma = true
+force_grid_wrap = 0
+combine_as_imports = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+addopts = "-ra -q"
+testpaths = ["tests"]
+
+# -------------------
+# Release management
+# -------------------
+
+[tool.commitizen]
+name = "cz_conventional_commits"
+version = "0.0.1"
+tag_format = "v$version"
+version_files = [
+    "pyproject.toml:version",
+    "varzelo/_version.py:__version__",
+]
